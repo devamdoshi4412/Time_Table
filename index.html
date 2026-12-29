@@ -1,0 +1,1089 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- The only network access allowed is your own Supabase project (and this site's offline cache). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src https://*.supabase.co; worker-src 'self'">
+<title>Lecture Timetable</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%236d7cff'/%3E%3Cpath d='M8 11h16M8 16h11M8 21h14' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+/* ---------- Theme ---------- */
+:root{
+  --bg:#0d0f14; --panel:#151922; --card:#1b202b; --line:#2a3140;
+  --text:#e8ebf2; --muted:#98a2b6; --accent:#6d7cff; --accent-strong:#5262e8;
+  --ok:#3ecf8e; --warn:#f5b942; --bad:#ff6b6b; --radius:14px;
+  --shadow:0 6px 20px rgba(0,0,0,.28);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+h1,h2,h3{margin:0;line-height:1.25;letter-spacing:-.01em}
+h1{font-size:1.6rem} h2{font-size:1.1rem} h3{font-size:.95rem}
+a{color:#9aa5ff;text-underline-offset:3px}
+p{margin:.35rem 0}
+svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.muted{color:var(--muted)}
+.small{font-size:.82rem}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* ---------- Layout ---------- */
+.shell{display:grid;grid-template-columns:230px minmax(0,1fr);min-height:100vh}
+aside{background:var(--panel);border-right:1px solid var(--line);padding:20px 14px;position:sticky;top:0;height:100vh}
+.brand{display:flex;gap:10px;align-items:center;font-weight:700;color:var(--text);text-decoration:none;margin:0 8px 22px}
+.brand span{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:var(--accent);color:#fff}
+nav{display:flex;flex-direction:column;gap:4px}
+nav a{display:flex;gap:11px;align-items:center;padding:10px 12px;border-radius:10px;color:var(--muted);text-decoration:none;transition:background .18s,color .18s}
+nav a:hover{background:var(--card);color:var(--text)}
+nav a[aria-current="page"]{background:var(--accent-strong);color:#fff}
+main{padding:28px;max-width:1500px;width:100%}
+.head{display:flex;justify-content:space-between;align-items:flex-end;gap:14px;flex-wrap:wrap;margin-bottom:22px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+footer{margin-top:36px;padding-top:16px;border-top:1px solid var(--line);color:var(--muted);font-size:.82rem;display:flex;gap:14px;flex-wrap:wrap}
+
+/* ---------- Components ---------- */
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px;box-shadow:var(--shadow)}
+.btn{display:inline-flex;gap:7px;align-items:center;justify-content:center;background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:9px 14px;font:inherit;cursor:pointer;text-decoration:none;transition:transform .15s,background .18s,border-color .18s}
+.btn:hover{border-color:var(--accent);transform:translateY(-1px)}
+.btn.primary{background:var(--accent-strong);border-color:var(--accent-strong);color:#fff}
+.btn.primary:hover{background:var(--accent)}
+.btn.danger{color:var(--bad)}
+.btn.danger:hover{border-color:var(--bad)}
+.btn.sm{padding:5px 10px;font-size:.82rem}
+input[type=text],input[type=password],input[type=search],textarea,select{background:#11151d;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit;max-width:100%}
+input[type=text],input[type=password],textarea{width:100%}
+input[type=search]{min-width:240px}
+textarea{min-height:90px;resize:vertical}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:18px}
+.stat{text-decoration:none;color:inherit;transition:transform .18s,border-color .18s}
+a.stat:hover{transform:translateY(-3px);border-color:var(--accent)}
+.stat b{display:block;font-size:1.7rem;line-height:1.3;overflow-wrap:anywhere}
+.stat.next b{font-size:1.1rem}
+.two{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:18px;align-items:start}
+.banner{border:1px solid var(--warn);color:var(--warn);background:#2a2415;border-radius:12px;padding:11px 15px;margin-bottom:16px}
+.empty{text-align:center;padding:48px 20px}
+.empty svg.i{width:42px;height:42px;color:var(--accent)}
+.empty .row{justify-content:center;margin-top:14px}
+
+/* Lecture blocks. --c is the subject colour. */
+.list{display:flex;flex-direction:column;gap:9px;margin-top:12px}
+.lec{--c:#6d7cff;display:block;width:100%;text-align:left;font:inherit;color:var(--text);background:#202634;background:color-mix(in srgb,var(--c) 14%,#1b202b);border:1px solid var(--line);border-left:5px solid var(--c);border-radius:11px;padding:10px 12px;cursor:pointer;transition:transform .15s,box-shadow .18s,opacity .18s}
+.lec:hover{transform:translateY(-2px);box-shadow:var(--shadow)}
+.lec strong{display:block;overflow-wrap:anywhere}
+.lec .t{display:block;font-size:.8rem;color:#c3cbdd}
+.lec .t span{display:inline-block;white-space:nowrap}
+.lec .m{display:block;font-size:.8rem;color:var(--muted);overflow-wrap:anywhere}
+.lec.break{--c:#8b93a5;background:repeating-linear-gradient(135deg,#1b202b,#1b202b 8px,#222835 8px,#222835 16px)}
+.lec.done{opacity:.55}
+.lec.now{border-color:var(--ok);border-left-color:var(--c);box-shadow:0 0 0 2px var(--ok)}
+.lec.dim{opacity:.18}
+.tag{display:inline-block;font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;border-radius:99px;padding:1px 8px;margin:5px 4px 0 0;border:1px solid currentColor}
+.tag.done{color:var(--muted)} .tag.now{color:var(--ok)} .tag.up{color:#9aa5ff} .tag.clash{color:var(--warn)} .tag.brk{color:#c3cbdd}
+.free{border:1px dashed var(--line);border-radius:11px;padding:6px 12px;color:var(--muted);font-size:.78rem;text-align:center}
+
+/* Weekly grid */
+.week-wrap{overflow-x:auto;padding-bottom:8px}
+.week{display:grid;grid-template-columns:repeat(7,minmax(150px,1fr));gap:9px}
+.day{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:10px;min-width:0}
+.day.today{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.day h3 a{display:flex;justify-content:space-between;color:var(--text);text-decoration:none}
+.day h3 a:hover{color:#9aa5ff}
+.day.today h3 a{color:#9aa5ff}
+.day .lec{padding:8px 9px}
+.tabs{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:16px}
+.tabs a{padding:7px 13px;border:1px solid var(--line);border-radius:99px;color:var(--muted);text-decoration:none;transition:.18s}
+.tabs a:hover{border-color:var(--accent);color:var(--text)}
+.tabs a[aria-current="true"]{background:var(--accent-strong);border-color:var(--accent-strong);color:#fff}
+.tabs a.today:not([aria-current="true"]){border-color:var(--accent);color:var(--text)}
+
+/* Overview bars on the dashboard */
+.ov .rows a{display:grid;grid-template-columns:92px 1fr 90px;gap:10px;align-items:center;padding:7px 4px;color:var(--text);text-decoration:none;border-radius:8px}
+.ov .rows a:hover{background:#232a38}
+.ov .bar{display:flex;gap:3px;height:12px;min-width:0}
+.ov .bar i{border-radius:3px;min-width:5px}
+
+/* Form */
+form .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+form .full{grid-column:1/-1}
+label.f,legend{display:block;font-weight:600;font-size:.85rem;margin-bottom:6px}
+fieldset{border:0;padding:0;margin:0;min-width:0}
+.time{display:flex;gap:7px;align-items:center}
+.time select{flex:1;min-width:0}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chips label{cursor:pointer}
+.chips input{position:absolute;opacity:0}
+.chips span{display:block;padding:8px 14px;border:1px solid var(--line);border-radius:99px;transition:.18s}
+.chips input:checked+span{background:var(--accent-strong);border-color:var(--accent-strong);color:#fff}
+.chips input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
+.swatches span{width:30px;height:30px;padding:0;border-radius:50%;border:2px solid transparent}
+.swatches input:checked+span{border-color:#fff;box-shadow:0 0 0 2px var(--bg) inset}
+.error{color:var(--bad);font-weight:600;min-height:1.4em;margin:10px 0}
+
+/* Manage */
+.manage{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:14px;margin-top:16px}
+.item{border-top:4px solid var(--c);display:flex;flex-direction:column;gap:6px}
+.item h3{overflow-wrap:anywhere}
+.item .row{margin-top:auto;padding-top:8px}
+
+/* Dialog and toasts */
+dialog{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:16px;padding:22px;width:min(480px,calc(100vw - 28px));box-shadow:0 24px 60px rgba(0,0,0,.6)}
+dialog::backdrop{background:rgba(0,0,0,.7)}
+dialog dl{display:grid;grid-template-columns:auto 1fr;gap:7px 16px;margin:16px 0}
+dialog dt{color:var(--muted)} dialog dd{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}
+dialog .row{justify-content:flex-end;margin-top:18px}
+#toasts{position:fixed;right:16px;bottom:16px;z-index:10;display:flex;flex-direction:column;gap:8px;max-width:min(380px,calc(100vw - 32px))}
+.toast{background:#222938;border:1px solid var(--line);border-left:5px solid var(--ok);border-radius:11px;padding:11px 15px;box-shadow:var(--shadow);animation:in .22s ease-out}
+.toast.err{border-left-color:var(--bad)}
+@keyframes in{from{opacity:0;transform:translateY(8px)}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* ---------- Tablet and mobile ---------- */
+@media (max-width:1100px){
+  .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .two{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:760px){
+  .shell{display:block}
+  aside{position:sticky;top:0;z-index:5;height:auto;padding:10px;border-right:0;border-bottom:1px solid var(--line)}
+  .brand{display:none}
+  nav{flex-direction:row;justify-content:space-between;gap:2px}
+  nav a{flex:1;flex-direction:column;gap:2px;font-size:.66rem;padding:6px 2px;text-align:center}
+  main{padding:18px 13px}
+  .week{grid-template-columns:minmax(0,1fr)}
+  form .grid{grid-template-columns:minmax(0,1fr)}
+  input[type=search]{min-width:0;width:100%}
+  .ov .rows a{grid-template-columns:80px 1fr 62px}
+}
+
+/* ---------- Print: only the weekly timetable ---------- */
+#print{display:none}
+@media print{
+  @page{size:landscape;margin:10mm}
+  :root{color-scheme:light}
+  body{background:#fff;color:#000}
+  .shell,#toasts,dialog{display:none!important}
+  #print{display:block}
+  #print h1{font-size:15pt;margin-bottom:8px}
+  #print table{width:100%;border-collapse:collapse;table-layout:fixed}
+  #print th,#print td{border:1px solid #777;padding:5px;vertical-align:top;font-size:8.5pt;overflow-wrap:anywhere}
+  #print th{background:#eee;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #print div{border-left:3px solid;padding-left:5px;margin-bottom:8px;break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside>
+    <a class="brand" href="#/dashboard"><span><svg class="i"><use href="#i-cal"/></svg></span>Timetable</a>
+    <nav id="nav" aria-label="Main"></nav>
+  </aside>
+  <main>
+    <div id="notice"></div>
+    <div id="view"></div>
+    <footer>
+      <span data-sync>Saved in this browser only.</span>
+      <a href="#/add">Add a lecture</a>
+      <a href="#/settings">Back up your data</a>
+    </footer>
+  </main>
+</div>
+<div id="print"></div>
+<div id="toasts" role="status" aria-live="polite"></div>
+<dialog id="dialog"></dialog>
+<noscript><p style="padding:20px">Please enable JavaScript to use this timetable.</p></noscript>
+
+<!-- Icons (embedded, no downloads) -->
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 10v10h14V10"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+  <symbol id="i-day" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></symbol>
+</svg>
+
+<script>
+'use strict';
+
+/* ================= Cloud project (optional) =================
+   Paste your Supabase Project URL and PUBLISHABLE key here so no device has to type them.
+   Never put a secret or service_role key in this file. */
+const SUPABASE_URL = 'https://rlcwriqaqlzayijtomtj.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_ofzx_L7ibkBA88Tcei3S3Q_xr-lQOx_';
+
+/* ================= Constants ================= */
+const STORE_KEY = 'lectureTimetable.v1';
+const DAYS = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+const PALETTE = ['#6d7cff','#3ecf8e','#f5b942','#ff6b6b','#45c4f0','#c084fc','#fb923c','#f472b6','#a3d65c','#2dd4bf'];
+const PAGES = [['dashboard','Dashboard','home'],['weekly','Weekly','cal'],['daily','Daily','day'],
+               ['add','Add Lecture','plus'],['manage','Manage','list'],['settings','Settings','gear']];
+
+/* ================= Helpers ================= */
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const icon = name => `<svg class="i" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+const pad = n => String(n).padStart(2, '0');
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const norm = s => s.trim().replace(/\s+/g, ' ').toLowerCase();
+
+/** Minutes after midnight -> "09:00 AM" (the only time format used in the app). */
+function fmt(min){
+  const h = Math.floor(min / 60), m = min % 60;
+  return `${pad(h % 12 || 12)}:${pad(m)} ${h < 12 ? 'AM' : 'PM'}`;
+}
+const range = e => `${fmt(e.start)} – ${fmt(e.end)}`;
+function duration(min){
+  const h = Math.floor(min / 60), m = min % 60;
+  return [h ? `${h} hr` : '', m ? `${m} min` : ''].filter(Boolean).join(' ') || '0 hr';
+}
+const todayIndex = () => (new Date().getDay() + 6) % 7;            // Monday = 0
+const nowMinutes = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+
+/* ================= Storage ================= */
+let state = { entries: [], colors: {} };
+let storageProblem = '';
+
+/** Returns a clean copy of one entry, or null if it is not valid. Used for loading and importing. */
+function cleanEntry(raw){
+  if (!raw || typeof raw !== 'object') return null;
+  const text = (v, max) => typeof v === 'string' ? v.trim().slice(0, max) : '';
+  const e = {
+    id: /^[a-z0-9]{4,40}$/i.test(raw.id) ? raw.id : uid(),
+    type: raw.type === 'break' ? 'break' : 'lecture',
+    name: text(raw.name, 80),
+    start: raw.start, end: raw.end,
+    days: Array.isArray(raw.days) ? [...new Set(raw.days.filter(d => Number.isInteger(d) && d >= 0 && d < 7))].sort() : [],
+    faculty: text(raw.faculty, 80), room: text(raw.room, 40), notes: text(raw.notes, 500)
+  };
+  const timesOk = Number.isInteger(e.start) && Number.isInteger(e.end) && e.start >= 0 && e.end < 1440 && e.end > e.start;
+  return e.name && e.days.length && timesOk ? e : null;
+}
+
+/** Validates a whole data object. Throws if it is not a timetable. */
+function parseData(data){
+  if (!data || !Array.isArray(data.entries)) throw new Error('Not a timetable file');
+  const entries = data.entries.map(cleanEntry).filter(Boolean);
+  const seen = new Set();
+  entries.forEach(e => { if (seen.has(e.id)) e.id = uid(); seen.add(e.id); });
+  const colors = {};
+  Object.entries(data.colors || {}).forEach(([k, v]) => {
+    if (k !== '__proto__' && /^#[0-9a-f]{6}$/i.test(v)) colors[k] = v;
+  });
+  return { entries, colors, skipped: data.entries.length - entries.length };
+}
+
+function load(){
+  let raw = null, usable = false;
+  try {
+    raw = localStorage.getItem(STORE_KEY);
+    if (raw) { const d = parseData(JSON.parse(raw)); state = { entries: d.entries, colors: d.colors }; usable = true; }
+  } catch (err) {
+    if (raw) {
+      // Keep a copy of unreadable data instead of silently overwriting it.
+      try { localStorage.setItem(STORE_KEY + '.damaged', raw); } catch (_) {}
+      storageProblem = 'Saved data could not be read. A copy was kept in browser storage. Import a backup to restore it.';
+    } else {
+      storageProblem = 'This browser is blocking local storage, so changes will be lost on close. Turn off private mode or try another browser.';
+    }
+  }
+  // Missing or damaged local data must never be read as "the user deleted everything".
+  if (!usable) forgetSyncBase();
+}
+
+const writeLocal = () => localStorage.setItem(STORE_KEY, JSON.stringify({ version: 1, ...state }));
+
+/** Saves automatically after every change. Returns false if the browser refused. */
+function save(){
+  try {
+    writeLocal();
+    scheduleSync();
+    return true;
+  } catch (err) {
+    toast('Could not save to browser storage. Export a backup now.', true);
+    return false;
+  }
+}
+
+/* ================= Cloud sync (Supabase REST API, no libraries) =================
+   The browser copy is always used first. When signed in and online, it is merged with
+   the cloud copy. "base" is the last version both sides agreed on, which is how a
+   deletion is told apart from an entry the other side has not seen yet. */
+const SESSION_KEY = 'lectureTimetable.session';
+const SYNC_KEY = 'lectureTimetable.sync';
+const CONFIG_KEY = 'lectureTimetable.cloud';
+
+function readJson(key){ try { return JSON.parse(localStorage.getItem(key)); } catch (_) { return null; } }
+function writeJson(key, value){
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(value));
+  } catch (_) {}
+}
+const config = () => SUPABASE_URL && SUPABASE_KEY ? { url: SUPABASE_URL, key: SUPABASE_KEY } : readJson(CONFIG_KEY);
+const session = () => readJson(SESSION_KEY);
+function forgetSyncBase(){
+  const meta = readJson(SYNC_KEY);
+  if (meta) writeJson(SYNC_KEY, { owner: meta.owner, base: null });
+}
+
+/** True only for keys that are safe to keep in a browser. */
+function isPublicKey(key){
+  if (key.startsWith('sb_publishable_')) return true;
+  try { return JSON.parse(atob(key.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).role === 'anon'; }
+  catch (_) { return false; }
+}
+
+async function api(path, { method = 'GET', body, token, prefer } = {}){
+  const c = config();
+  const headers = { apikey: c.key, 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (prefer) headers.Prefer = prefer;
+  const res = await fetch(c.url.replace(/\/+$/, '') + path,
+    { method, headers, body: body && JSON.stringify(body), signal: AbortSignal.timeout(15000) });
+  const text = await res.text();
+  let json = null;
+  try { json = text ? JSON.parse(text) : null; } catch (_) {}
+  if (!res.ok) {
+    const err = new Error(json?.msg || json?.message || json?.error_description || `Server error ${res.status}`);
+    err.status = res.status;
+    throw err;
+  }
+  return json;
+}
+
+function storeSession(r){
+  writeJson(SESSION_KEY, { access: r.access_token, refresh: r.refresh_token,
+    expires: Math.floor(Date.now() / 1000) + r.expires_in, user: { id: r.user.id, email: r.user.email } });
+}
+
+/** Returns a valid access token, refreshing it when it is about to expire. */
+async function accessToken(){
+  const s = session();
+  if (s.expires - 60 > Date.now() / 1000) return s.access;
+  try {
+    const r = await api('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: { refresh_token: s.refresh } });
+    storeSession(r);
+    return r.access_token;
+  } catch (err) {
+    if ([400, 401, 403].includes(err.status)) {
+      writeJson(SESSION_KEY, null);
+      toast('Your sign-in expired. Sign in again in Settings.', true);
+      if (parseRoute().page === 'settings') render();
+    }
+    throw err;
+  }
+}
+
+/** Order-independent fingerprint of a timetable, used to detect real changes. */
+const canon = d => JSON.stringify([
+  [...d.entries].sort((a, b) => a.id.localeCompare(b.id)),
+  Object.entries(d.colors).sort()
+]);
+
+/** Three-way merge: whatever changed on this device wins, otherwise the cloud wins. */
+function mergeData(base, local, remote){
+  const pick = (b, l, r) => JSON.stringify(l) !== JSON.stringify(b) ? l : r;
+  const map = d => new Map((d?.entries || []).map(e => [e.id, e]));
+  const [b, l, r] = [map(base), map(local), map(remote)];
+  let entries = [...new Set([...l.keys(), ...r.keys()])]
+    .map(id => pick(b.get(id), l.get(id), r.get(id))).filter(Boolean);
+  if (!base) {          // first sync: drop lectures that were typed in separately on both devices
+    const seen = new Set();
+    entries = entries.filter(e => {
+      const key = JSON.stringify([e.type, norm(e.name), e.start, e.end, e.days, e.faculty, e.room, e.notes]);
+      return !seen.has(key) && seen.add(key);
+    });
+  }
+  const colors = {};
+  for (const k of new Set([...Object.keys(local.colors), ...Object.keys(remote.colors)])) {
+    const v = pick(base?.colors[k], local.colors[k], remote.colors[k]);
+    if (v) colors[k] = v;
+  }
+  return { entries, colors };
+}
+
+let syncStatus = '', syncBusy = false, syncAgain = false, syncTimer;
+
+function statusText(){
+  if (!config() || !session()) return 'Saved in this browser only.';
+  return syncStatus || 'Waiting to sync…';
+}
+function setStatus(text){
+  syncStatus = text;
+  $$('[data-sync]').forEach(el => el.textContent = statusText());
+}
+function scheduleSync(){
+  if (!config() || !session()) return;
+  setStatus('Changes saved here. Uploading…');
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(syncNow, 800);
+}
+
+async function syncNow(){
+  if (!config() || !session() || dialog.open) return;
+  if (syncBusy) { syncAgain = true; return; }
+  if (!navigator.onLine) return setStatus('Offline. Changes will upload when you reconnect.');
+  syncBusy = true;
+  const uid_ = session().user.id;
+  const sameUser = () => session()?.user.id === uid_;
+  try {
+    let done = false;
+    for (let attempt = 0; attempt < 3 && !done; attempt++) {
+      const token = await accessToken();
+      const rows = await api(`/rest/v1/timetables?select=data,revision&user_id=eq.${uid_}`, { token });
+      if (!sameUser()) return;
+      const row = rows[0];
+      const remote = row ? parseData(row.data) : { entries: [], colors: {} };
+      const meta = readJson(SYNC_KEY);
+      const base = row && meta?.owner === uid_ ? meta.base : null;
+      const merged = mergeData(base, state, remote);
+      const changedHere = canon(merged) !== canon(state);
+      if (changedHere) { state = { entries: merged.entries, colors: merged.colors }; writeLocal(); refreshView(); }
+      const snapshot = JSON.parse(JSON.stringify(merged));
+      const body = { data: { version: 1, ...snapshot }, revision: (row?.revision || 0) + 1, updated_at: new Date().toISOString() };
+
+      if (!row) {
+        try { await api('/rest/v1/timetables', { method: 'POST', body: { user_id: uid_, ...body }, token }); }
+        catch (err) { if (err.status === 409) continue; throw err; }
+      } else if (canon(snapshot) !== canon(remote)) {
+        // Only update if nobody else saved since we read it.
+        const updated = await api(`/rest/v1/timetables?user_id=eq.${uid_}&revision=eq.${row.revision}`,
+          { method: 'PATCH', body, token, prefer: 'return=representation' });
+        if (!updated.length) continue;
+      }
+      if (!sameUser()) return;
+      writeJson(SYNC_KEY, { owner: uid_, base: snapshot });
+      done = true;
+    }
+    setStatus(done ? `Synced at ${fmt(nowMinutes())}.` : 'Another device is saving. Will retry.');
+  } catch (err) {
+    setStatus(err instanceof TypeError || err.name === 'TimeoutError'
+      ? 'Cannot reach the cloud. Changes are saved here and will retry.'
+      : `Sync failed: ${err.message}`);
+  } finally {
+    syncBusy = false;
+    if (syncAgain) { syncAgain = false; scheduleSync(); }
+  }
+}
+
+/** Redraw after cloud changes, unless the user is in the middle of typing. */
+function refreshView(){
+  if (['add','edit'].includes(parseRoute().page)) return;
+  if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  render();
+}
+
+function connectProject(form){
+  const url = form.elements.url.value.trim().replace(/\/+$/, ''), key = form.elements.key.value.trim();
+  if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(url)) return toast('Enter a URL like https://abcd.supabase.co', true);
+  if (!isPublicKey(key)) return toast('Use the publishable (or anon) key. Never a secret key.', true);
+  writeJson(CONFIG_KEY, { url, key });
+  render();
+}
+
+async function signIn(form, isNew){
+  const email = form.elements.email.value.trim(), password = form.elements.password.value;
+  if (!/^\S+@\S+\.\S+$/.test(email) || password.length < 8) return toast('Enter your email and a password of 8 or more characters.', true);
+  try {
+    const r = await api(isNew ? '/auth/v1/signup' : '/auth/v1/token?grant_type=password', { method: 'POST', body: { email, password } });
+    if (!r.access_token) return toast('Check your email and open the confirmation link, then sign in here.');
+    const owner = readJson(SYNC_KEY)?.owner;
+    if (owner && owner !== r.user.id && state.entries.length) {
+      const choice = await ask('Different account', '<p>This device holds another account\'s timetable. Signing in will replace it here.</p>',
+        [['cancel','Cancel'], ['ok','Replace and sign in','danger']]);
+      if (choice !== 'ok') return;
+      state = { entries: [], colors: {} };
+      writeLocal();
+      writeJson(SYNC_KEY, null);
+    }
+    storeSession(r);
+    syncStatus = '';
+    render();
+    await syncNow();
+    toast('Signed in.');
+  } catch (err) {
+    toast(err instanceof TypeError ? 'Cannot reach the cloud. Check your internet and project URL.' : err.message, true);
+  }
+}
+
+async function signOut(){
+  await syncNow();
+  const pending = canon(state) !== canon(readJson(SYNC_KEY)?.base || { entries: [], colors: {} });
+  const choice = await ask('Sign out', `<p>Keep the timetable on this device?</p>${
+    pending ? '<p><b>Some changes are not in the cloud yet. Removing them would lose them.</b></p>' : ''}`,
+    [['cancel','Cancel'], ['remove','Remove from this device','danger'], ['keep','Keep and sign out','primary']]);
+  if (choice === 'cancel') return;
+  const s = session();
+  if (s) api('/auth/v1/logout?scope=local', { method: 'POST', token: s.access }).catch(() => {});
+  writeJson(SESSION_KEY, null);
+  if (choice === 'remove') { state = { entries: [], colors: {} }; writeLocal(); writeJson(SYNC_KEY, null); }
+  syncStatus = '';
+  render();
+  toast('Signed out.');
+}
+
+function cloudCard(){
+  const s = session();
+  const changeProject = SUPABASE_URL ? '' : '<button type="button" class="btn sm" data-act="forget">Change project</button>';
+  let body;
+  if (!config()) body = `<p class="muted">Connect your Supabase project to sync between devices.</p>
+    <form id="project" class="list" novalidate>
+      <label>Project URL<input type="text" name="url" placeholder="https://abcd.supabase.co" autocomplete="off"></label>
+      <label>Publishable key<input type="text" name="key" placeholder="sb_publishable_…" autocomplete="off"></label>
+      <div class="row"><button type="submit" class="btn primary">Connect</button></div></form>`;
+  else if (!s) body = `<p class="muted">Use the same account on every device.</p>
+    <form id="auth" class="list" novalidate>
+      <label>Email<input type="text" name="email" inputmode="email" autocomplete="username"></label>
+      <label>Password<input type="password" name="password" autocomplete="current-password"></label>
+      <div class="row"><button type="submit" class="btn primary">Sign in</button>
+        <button type="submit" class="btn" value="new">Create account</button>${changeProject}</div></form>`;
+  else body = `<p>Signed in as <b>${esc(s.user.email)}</b></p><p class="muted" data-sync>${esc(statusText())}</p>
+    <div class="row" style="margin-top:12px"><button type="button" class="btn primary" data-act="sync">Sync now</button>
+      <button type="button" class="btn" data-act="signout">Sign out</button></div>`;
+  return `<section class="card" style="margin-bottom:18px;max-width:720px"><h2>Cloud sync</h2>${body}</section>`;
+}
+
+/* ================= Data queries ================= */
+const byId = id => state.entries.find(e => e.id === id);
+const sortByTime = (a, b) => a.start - b.start || a.end - b.end || a.name.localeCompare(b.name);
+const onDay = d => state.entries.filter(e => e.days.includes(d)).sort(sortByTime);
+const lectures = () => state.entries.filter(e => e.type === 'lecture');
+const overlaps = (a, b) => a.start < b.end && b.start < a.end;
+const clashesOn = (entry, d) => onDay(d).filter(o => o.id !== entry.id && overlaps(o, entry));
+
+function colorOf(e){
+  if (e.type === 'break') return '#8b93a5';
+  const key = norm(e.name);
+  if (!Object.hasOwn(state.colors, key)) state.colors[key] = nextColor();
+  return state.colors[key];
+}
+function nextColor(){
+  const used = Object.values(state.colors);
+  return PALETTE.find(c => !used.includes(c)) || PALETTE[used.length % PALETTE.length];
+}
+
+/** completed / ongoing / upcoming, relative to the current Monday–Sunday week. */
+function statusOf(e, d){
+  const t = todayIndex(), now = nowMinutes();
+  if (d < t || (d === t && e.end <= now)) return 'done';
+  if (d === t && e.start <= now) return 'now';
+  return 'up';
+}
+
+/** The next lecture that has not started yet, looking up to one week ahead. */
+function nextLecture(){
+  const t = todayIndex(), now = nowMinutes();
+  for (let offset = 0; offset <= 7; offset++) {
+    const d = (t + offset) % 7;
+    const hit = onDay(d).find(e => e.type === 'lecture' && (offset > 0 || e.start > now));
+    if (hit) return { entry: hit, day: d, offset };
+  }
+  return null;
+}
+
+/* ================= Rendering pieces ================= */
+const STATUS_LABEL = { done: 'Completed', now: 'Ongoing', up: 'Upcoming' };
+
+function block(e, d, extraClass = ''){
+  const s = statusOf(e, d);
+  const meta = [e.faculty, e.room].filter(Boolean).join(' · ');
+  return `<button type="button" class="lec ${e.type} ${s} ${extraClass}" style="--c:${colorOf(e)}" data-act="view" data-id="${e.id}" data-day="${d}">
+    <span class="t"><span>${fmt(e.start)} –</span> <span>${fmt(e.end)}</span></span><strong>${esc(e.name)}</strong>
+    ${meta ? `<span class="m">${esc(meta)}</span>` : ''}
+    <span class="tag ${s}">${STATUS_LABEL[s]}</span>${e.type === 'break' ? '<span class="tag brk">Break</span>' : ''}
+    ${clashesOn(e, d).length ? '<span class="tag clash">Overlap</span>' : ''}
+  </button>`;
+}
+
+/** One day's entries in time order, with free periods filled in between. */
+function dayList(d, query = ''){
+  const items = onDay(d);
+  if (!items.length) return '<div class="free">Free day</div>';
+  let busyUntil = null;
+  return items.map(e => {
+    let gap = '';
+    if (busyUntil !== null && e.start > busyUntil)
+      gap = `<div class="free">Free · ${fmt(busyUntil)} – ${fmt(e.start)} (${duration(e.start - busyUntil)})</div>`;
+    busyUntil = Math.max(busyUntil ?? 0, e.end);
+    return gap + block(e, d, query && !matches(e, query) ? 'dim' : '');
+  }).join('');
+}
+const matches = (e, q) => norm(e.name).includes(q) || norm(e.faculty).includes(q);
+
+const heading = (title, sub, actions = '') =>
+  `<div class="head"><div><h1>${title}</h1><p class="muted">${sub}</p></div><div class="row">${actions}</div></div>`;
+
+const emptyState = () => `<div class="card empty">${icon('cal')}
+  <h2>Your timetable is empty</h2>
+  <p class="muted">Add your first lecture and pick every day it repeats. Already set up on another device? <a href="#/settings">Sign in to sync</a>.</p>
+  <div class="row"><a class="btn primary" href="#/add">${icon('plus')}Add lecture</a><a class="btn" href="#/settings">Import a backup</a></div></div>`;
+
+const printButton = '<button type="button" class="btn" data-act="print">Print timetable</button>';
+const addButton = `<a class="btn primary" href="#/add">${icon('plus')}Add lecture</a>`;
+
+/* ================= Pages ================= */
+function dashboardPage(){
+  const t = todayIndex(), all = lectures();
+  const weekly = all.reduce((sum, e) => sum + (e.end - e.start) * e.days.length, 0);
+  const sessions = all.reduce((sum, e) => sum + e.days.length, 0);
+  const todayCount = onDay(t).filter(e => e.type === 'lecture').length;
+  const next = nextLecture();
+  const when = next && (next.offset === 0 ? 'Today' : next.offset === 1 ? 'Tomorrow' : DAYS[next.day]);
+  const date = new Date().toLocaleDateString(undefined, { weekday:'long', day:'numeric', month:'long', year:'numeric' });
+
+  let html = heading('Dashboard', `${date} · ${fmt(nowMinutes())}`, addButton);
+  if (!state.entries.length) return html + emptyState();
+
+  return html + `<div class="stats">
+    <a class="card stat" href="#/manage"><span class="muted">Total lectures</span><b>${all.length}</b><span class="muted small">${sessions} classes per week</span></a>
+    <a class="card stat" href="#/weekly"><span class="muted">Hours per week</span><b>${+(weekly / 60).toFixed(2)}</b><span class="muted small">${duration(weekly)} scheduled</span></a>
+    <a class="card stat" href="#/daily"><span class="muted">Today's lectures</span><b>${todayCount}</b><span class="muted small">${DAYS[t]}</span></a>
+    <a class="card stat next" href="#/daily/${DAYS[next ? next.day : t].toLowerCase()}"><span class="muted">Next lecture</span>
+      <b>${next ? esc(next.entry.name) : 'None'}</b><span class="muted small">${next ? `${when}, ${fmt(next.entry.start)}` : 'Add a lecture'}</span></a>
+  </div>
+  <div class="two">
+    <section class="card"><div class="row" style="justify-content:space-between"><h2>Today · ${DAYS[t]}</h2><a href="#/daily">Open daily view</a></div>
+      <div class="list">${dayList(t)}</div></section>
+    <section class="card ov"><div class="row" style="justify-content:space-between"><h2>Week overview</h2><a href="#/weekly">Full timetable</a></div>
+      <div class="rows" style="margin-top:10px">${DAYS.map((name, d) => {
+        const items = onDay(d), count = items.filter(e => e.type === 'lecture').length;
+        return `<a href="#/daily/${name.toLowerCase()}"><span>${d === t ? `<b>${name}</b>` : name}</span>
+          <span class="bar">${items.map(e => `<i style="flex:${e.end - e.start};background:${colorOf(e)}" title="${esc(e.name)}, ${range(e)}"></i>`).join('')}</span>
+          <span class="muted small">${count} lecture${count === 1 ? '' : 's'}</span></a>`;
+      }).join('')}</div></section>
+  </div>`;
+}
+
+let searchText = '';
+const searchBox = () => `<label class="sr" for="search">Search by subject or faculty</label>
+  <input type="search" id="search" placeholder="Search subject or faculty" value="${esc(searchText)}">`;
+
+function weeklyResults(){
+  const q = norm(searchText), t = todayIndex();
+  const count = q ? state.entries.filter(e => matches(e, q)).length : 0;
+  return `${q ? `<p class="muted">${count ? `${count} match${count === 1 ? '' : 'es'} highlighted` : 'No matches'}</p>` : ''}
+    <div class="week-wrap"><div class="week">${DAYS.map((name, d) =>
+      `<section class="day ${d === t ? 'today' : ''}"><h3><a href="#/daily/${name.toLowerCase()}"><span>${name}</span>${d === t ? '<span class="small">Today</span>' : ''}</a></h3>
+        <div class="list">${dayList(d, q)}</div></section>`).join('')}</div></div>`;
+}
+
+function weeklyPage(){
+  const html = heading('Weekly Timetable', 'All seven days, in time order. Select a day name for its daily view.', printButton + addButton);
+  if (!state.entries.length) return html + emptyState();
+  return html + `<div class="row" style="margin-bottom:14px">${searchBox()}</div><div id="results">${weeklyResults()}</div>`;
+}
+
+function dailyPage(d){
+  const t = todayIndex();
+  const tabs = `<div class="tabs">${DAYS.map((name, i) =>
+    `<a href="#/daily/${name.toLowerCase()}" class="${i === t ? 'today' : ''}" aria-current="${i === d}">${name.slice(0, 3)}</a>`).join('')}</div>`;
+  const nav = `<a class="btn" href="#/daily/${DAYS[(d + 6) % 7].toLowerCase()}">← Previous</a>
+    <a class="btn" href="#/daily/${DAYS[(d + 1) % 7].toLowerCase()}">Next →</a>
+    <a class="btn" href="#/weekly">Week view</a>`;
+  const html = heading(`${DAYS[d]}${d === t ? ' · Today' : ''}`, 'Daily timetable', nav) + tabs;
+  if (!state.entries.length) return html + emptyState();
+  return html + `<div class="card" style="max-width:720px"><div class="list" style="margin:0">${dayList(d)}</div>
+    <p style="margin-top:14px"><a href="#/add/${DAYS[d].toLowerCase()}">Add something on ${DAYS[d]}</a></p></div>`;
+}
+
+function manageResults(){
+  const q = norm(searchText);
+  const list = state.entries.filter(e => !q || matches(e, q))
+    .sort((a, b) => sortByTime(a, b) || a.days[0] - b.days[0]);
+  if (!list.length) return '<div class="card empty">No matching lectures.</div>';
+  return `<div class="manage">${list.map(e => `
+    <article class="card item" style="--c:${colorOf(e)}">
+      <h3>${esc(e.name)} ${e.type === 'break' ? '<span class="tag brk">Break</span>' : ''}</h3>
+      <div>${range(e)} <span class="muted small">(${duration(e.end - e.start)})</span></div>
+      <div class="muted small">${e.days.map(d => DAYS[d].slice(0, 3)).join(', ')}</div>
+      ${e.faculty || e.room ? `<div class="muted small">${esc([e.faculty, e.room].filter(Boolean).join(' · '))}</div>` : ''}
+      ${e.days.some(d => clashesOn(e, d).length) ? '<div><span class="tag clash">Overlap</span></div>' : ''}
+      <div class="row">
+        <button type="button" class="btn sm" data-act="view" data-id="${e.id}">View</button>
+        <a class="btn sm" href="#/edit/${e.id}">Edit</a>
+        <button type="button" class="btn sm" data-act="copy" data-id="${e.id}">Duplicate</button>
+        <button type="button" class="btn sm danger" data-act="delete" data-id="${e.id}">Delete</button>
+      </div>
+    </article>`).join('')}</div>`;
+}
+
+function managePage(){
+  const html = heading('Manage Lectures', 'Each card is one schedule. Editing it updates all its days.', addButton);
+  if (!state.entries.length) return html + emptyState();
+  return html + `${searchBox()}<div id="results">${manageResults()}</div>`;
+}
+
+function settingsPage(){
+  const subjects = [...new Map(lectures().map(e => [norm(e.name), e])).values()].sort((a, b) => a.name.localeCompare(b.name));
+  return heading('Settings', 'Sync, backups, subject colours and data.') + cloudCard() + `<div class="two">
+    <section class="card">
+      <h2>Backup and restore</h2>
+      <p class="muted">Changes save automatically in this browser. A JSON backup is an extra copy you control.</p>
+      <div class="row" style="margin-top:12px">
+        <button type="button" class="btn primary" data-act="export">Export JSON backup</button>
+        <button type="button" class="btn" data-act="import">Import backup</button>
+        <input type="file" id="file" accept=".json,application/json" hidden>
+        ${printButton}
+      </div>
+      <h2 style="margin-top:28px">Clear data</h2>
+      <p class="muted">Removes every lecture and break. When signed in, this applies to all your devices.</p>
+      <p><button type="button" class="btn danger" data-act="clear">Clear all timetable data</button></p>
+    </section>
+    <section class="card"><h2>Subject colours</h2>
+      ${subjects.length ? `<div class="list">${subjects.map(e => `
+        <label class="row" style="justify-content:space-between"><span>${esc(e.name)}</span>
+        <input type="color" value="${colorOf(e)}" data-subject="${esc(norm(e.name))}"></label>`).join('')}</div>`
+        : '<p class="muted">Colours appear here once you add lectures.</p>'}
+    </section></div>`;
+}
+
+const notFoundPage = () => `<div class="card empty"><h1 style="font-size:4rem">404</h1>
+  <h2>Page not found</h2><p class="muted">That page or lecture does not exist. It may have been deleted.</p>
+  <div class="row"><a class="btn primary" href="#/dashboard">Go to Dashboard</a><a class="btn" href="#/weekly">Weekly Timetable</a></div></div>`;
+
+/* ================= Add / Edit form ================= */
+let draft = null;   // values carried into the form by "Duplicate"
+
+function timeSelects(prefix, min, label){
+  const h = Math.floor(min / 60), m = min % 60;
+  const opt = (value, text, sel) => `<option value="${value}" ${value === sel ? 'selected' : ''}>${text}</option>`;
+  return `<fieldset><legend>${label}</legend><div class="time">
+    <select name="${prefix}H" aria-label="${label} hour">${[12,1,2,3,4,5,6,7,8,9,10,11].map(v => opt(v, pad(v), h % 12 || 12)).join('')}</select> :
+    <select name="${prefix}M" aria-label="${label} minute">${[...Array(60).keys()].map(v => opt(v, pad(v), m)).join('')}</select>
+    <select name="${prefix}P" aria-label="${label} AM or PM">${['AM','PM'].map(v => opt(v, v, h < 12 ? 'AM' : 'PM')).join('')}</select>
+  </div></fieldset>`;
+}
+function readTime(form, prefix){
+  const h = Number(form.elements[prefix + 'H'].value) % 12;
+  return (h + (form.elements[prefix + 'P'].value === 'PM' ? 12 : 0)) * 60 + Number(form.elements[prefix + 'M'].value);
+}
+
+/** editing: existing entry or null. fromDay: day the edit was opened from, or -1. */
+function formPage(editing, fromDay, presetDay){
+  const v = editing || draft || { type:'lecture', name:'', start:540, end:600, days: presetDay >= 0 ? [presetDay] : [], faculty:'', room:'', notes:'' };
+  draft = null;
+  const current = v.name ? (state.colors[norm(v.name)] || '') : '';
+  const canSplit = editing && editing.days.length > 1 && editing.days.includes(fromDay);
+
+  return heading(editing ? 'Edit' : 'Add Lecture', editing ? 'Change anything, then save.' : 'Pick several days to repeat it weekly.') +
+  `<form id="form" class="card" style="max-width:780px" novalidate data-id="${editing ? editing.id : ''}" data-day="${canSplit ? fromDay : -1}">
+    <div class="grid">
+      <fieldset class="full"><legend>Type</legend><div class="chips">
+        ${['lecture','break'].map(t => `<label><input type="radio" name="type" value="${t}" ${v.type === t ? 'checked' : ''}><span>${t === 'lecture' ? 'Lecture' : 'Break'}</span></label>`).join('')}
+      </div></fieldset>
+      ${canSplit ? `<fieldset class="full"><legend>Apply changes to</legend><div class="chips">
+        <label><input type="radio" name="scope" value="all" checked><span>Entire recurring schedule</span></label>
+        <label><input type="radio" name="scope" value="one"><span>Only ${DAYS[fromDay]}</span></label></div></fieldset>` : ''}
+      <div class="full"><label class="f" for="name">Lecture / subject name *</label>
+        <input type="text" id="name" name="name" maxlength="80" value="${esc(v.name)}" placeholder="e.g. Java Programming"></div>
+      ${timeSelects('s', v.start, 'Start time *')}
+      ${timeSelects('e', v.end, 'End time *')}
+      <fieldset class="full"><legend>Days of the week *</legend><div class="chips">
+        ${DAYS.map((name, d) => `<label><input type="checkbox" name="days" value="${d}" ${v.days.includes(d) ? 'checked' : ''}><span>${name.slice(0, 3)}</span></label>`).join('')}
+      </div></fieldset>
+      <div><label class="f" for="faculty">Faculty name</label><input type="text" id="faculty" name="faculty" maxlength="80" value="${esc(v.faculty)}"></div>
+      <div><label class="f" for="room">Classroom / room</label><input type="text" id="room" name="room" maxlength="40" value="${esc(v.room)}"></div>
+      <div class="full"><label class="f" for="notes">Description / notes</label><textarea id="notes" name="notes" maxlength="500">${esc(v.notes)}</textarea></div>
+      <fieldset class="full"><legend>Subject colour (shared by every lecture with this name)</legend><div class="chips swatches">
+        <label title="Automatic"><input type="radio" name="color" value="" ${PALETTE.includes(current) ? '' : 'checked'}><span style="background:conic-gradient(${PALETTE.join(',')})"><b class="sr">Keep or choose automatically</b></span></label>
+        ${PALETTE.map((c, i) => `<label><input type="radio" name="color" value="${c}" ${c === current ? 'checked' : ''}><span style="background:${c}"><b class="sr">Colour ${i + 1}</b></span></label>`).join('')}
+      </div></fieldset>
+    </div>
+    <p class="error" id="error" role="alert"></p>
+    <div class="row"><button type="submit" class="btn primary">${editing ? 'Save changes' : 'Save lecture'}</button>
+      <a class="btn" href="#/manage">Cancel</a></div>
+  </form>`;
+}
+
+async function submitForm(form){
+  const data = new FormData(form);
+  const id = form.dataset.id, splitDay = Number(form.dataset.day);
+  const onlyOne = data.get('scope') === 'one';
+  const type = data.get('type');
+  const entry = cleanEntry({
+    id: id && !onlyOne ? id : uid(), type,
+    name: data.get('name').trim() || (type === 'break' ? 'Break' : ''),
+    start: readTime(form, 's'), end: readTime(form, 'e'),
+    days: data.getAll('days').map(Number),
+    faculty: data.get('faculty'), room: data.get('room'), notes: data.get('notes')
+  });
+
+  const fail = msg => { $('#error').textContent = msg; toast(msg, true); };
+  if (!data.get('name').trim() && type !== 'break') return fail('Enter a lecture name.');
+  if (readTime(form, 'e') <= readTime(form, 's')) return fail('End time must be later than start time.');
+  if (!data.getAll('days').length) return fail('Select at least one day.');
+  if (!entry) return fail('Please check the details and try again.');
+
+  // Entries to compare against: everything except what this save replaces.
+  const others = state.entries.flatMap(o => {
+    if (o.id !== id) return [o];
+    if (!onlyOne) return [];
+    return [{ ...o, days: o.days.filter(d => d !== splitDay) }];
+  });
+  const shared = o => o.days.filter(d => entry.days.includes(d));
+  const dayNames = days => days.map(d => DAYS[d]).join(', ');
+
+  const dup = others.find(o => o.type === entry.type && norm(o.name) === norm(entry.name) &&
+    o.start === entry.start && o.end === entry.end && shared(o).length);
+  if (dup) return fail(`Duplicate: "${dup.name}" is already scheduled at this time on ${dayNames(shared(dup))}.`);
+
+  const clashes = others.filter(o => shared(o).length && overlaps(o, entry));
+  if (clashes.length) {
+    const lines = clashes.map(o => `<li><b>${esc(o.name)}</b>, ${range(o)} (${dayNames(shared(o))})</li>`).join('');
+    const choice = await ask('Time overlap', `<p>This overlaps with:</p><ul>${lines}</ul>`,
+      [['cancel','Go back'], ['ok','Save anyway','primary']]);
+    if (choice !== 'ok') return;
+  }
+
+  const index = state.entries.findIndex(o => o.id === id);
+  if (onlyOne && index >= 0) {
+    state.entries[index].days = state.entries[index].days.filter(d => d !== splitDay);
+    state.entries.push(entry);
+  } else if (index >= 0) state.entries[index] = entry;
+  else state.entries.push(entry);
+
+  if (entry.type === 'lecture') {
+    if (data.get('color')) state.colors[norm(entry.name)] = data.get('color');
+    else colorOf(entry);
+  }
+  if (save()) toast(`${entry.name} ${id ? 'updated' : 'added'} on ${dayNames(entry.days)}.`);
+  location.hash = '#/weekly';
+}
+
+/* ================= Dialogs, toasts, actions ================= */
+const dialog = $('#dialog');
+
+/** Shows a modal and resolves with the chosen button key ('cancel' on Escape). */
+function ask(title, bodyHtml, buttons){
+  return new Promise(resolve => {
+    if (dialog.open) dialog.close();
+    dialog.innerHTML = `<h2>${esc(title)}</h2>${bodyHtml}<div class="row">${buttons.map(([key, label, cls = '']) =>
+      `<button type="button" class="btn ${cls}" data-key="${key}">${label}</button>`).join('')}</div>`;
+    const finish = key => { dialog.onclick = dialog.oncancel = null; dialog.close(); resolve(key); };
+    dialog.onclick = ev => { const b = ev.target.closest('[data-key]'); if (b) finish(b.dataset.key); };
+    dialog.oncancel = ev => { ev.preventDefault(); finish('cancel'); };
+    dialog.showModal();
+  });
+}
+
+function toast(message, isError = false){
+  const el = document.createElement('div');
+  el.className = 'toast' + (isError ? ' err' : '');
+  el.textContent = message;
+  $('#toasts').append(el);
+  setTimeout(() => el.remove(), 4500);
+}
+
+async function viewDetails(id, day){
+  const e = byId(id);
+  if (!e) return;
+  const row = (label, value) => `<dt>${label}</dt><dd>${value}</dd>`;
+  const clashNames = [...new Set(e.days.flatMap(d => clashesOn(e, d).map(o => `${o.name} (${DAYS[d]}, ${range(o)})`)))];
+  const choice = await ask(e.name, `<dl>
+      ${row('Type', e.type === 'break' ? 'Break' : 'Lecture')}
+      ${row('Time', `${range(e)} (${duration(e.end - e.start)})`)}
+      ${row('Days', e.days.map(d => DAYS[d]).join(', '))}
+      ${row('Faculty', esc(e.faculty) || '—')}
+      ${row('Room', esc(e.room) || '—')}
+      ${row('Notes', esc(e.notes) || '—')}
+      ${clashNames.length ? row('Overlaps', esc(clashNames.join('\n'))) : ''}
+    </dl>`,
+    [['cancel','Close'], ['copy','Duplicate'], ['delete','Delete','danger'], ['edit','Edit','primary']]);
+  if (choice === 'edit') location.hash = `#/edit/${id}${day >= 0 ? '/' + DAYS[day].toLowerCase() : ''}`;
+  if (choice === 'copy') duplicate(id);
+  if (choice === 'delete') remove(id, day);
+}
+
+function duplicate(id){
+  const e = byId(id);
+  if (!e) return;
+  draft = { ...e, days: [] };                      // user picks the new days
+  if (location.hash === '#/add') render(); else location.hash = '#/add';
+  toast('Copy ready. Choose days or a new time, then save.');
+}
+
+async function remove(id, day = -1){
+  const e = byId(id);
+  if (!e) return;
+  const buttons = [['cancel','Cancel']];
+  if (day >= 0 && e.days.length > 1 && e.days.includes(day)) buttons.push(['one', `Remove from ${DAYS[day]} only`]);
+  buttons.push(['all', e.days.length > 1 ? 'Delete entire schedule' : 'Delete', 'danger']);
+  const choice = await ask('Delete?', `<p><b>${esc(e.name)}</b>, ${range(e)}<br>${e.days.map(d => DAYS[d]).join(', ')}</p>`, buttons);
+  if (choice === 'cancel') return;
+  const current = byId(id);                 // may have changed through sync
+  if (choice === 'one' && current) current.days = current.days.filter(d => d !== day);
+  else state.entries = state.entries.filter(o => o.id !== id);
+  if (save()) toast(choice === 'one' ? `Removed from ${DAYS[day]}.` : `${e.name} deleted.`);
+  render();
+}
+
+function exportBackup(){
+  const blob = new Blob([JSON.stringify({ version: 1, ...state }, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  const d = new Date();
+  a.href = URL.createObjectURL(blob);
+  a.download = `timetable-backup-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.json`;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  toast('Backup exported. Check your Downloads folder.');
+}
+
+async function importBackup(file){
+  let data;
+  try {
+    data = parseData(JSON.parse(await file.text()));
+    if (!data.entries.length && data.skipped) throw new Error('No valid entries');
+  } catch (err) {
+    return toast('Import failed: this is not a valid timetable backup.', true);
+  }
+  if (state.entries.length) {
+    const choice = await ask('Import backup', `<p>The file has ${data.entries.length} entries. This replaces your current ${state.entries.length}${session() ? ', on all your devices' : ''}.</p>`,
+      [['cancel','Cancel'], ['ok','Replace','primary']]);
+    if (choice !== 'ok') return;
+  }
+  state = { entries: data.entries, colors: data.colors };
+  if (save()) toast(`Imported ${data.entries.length} entries${data.skipped ? `, skipped ${data.skipped} invalid` : ''}.`);
+  render();
+}
+
+async function clearAll(){
+  const choice = await ask('Clear all data?', `<p>Every lecture and break will be deleted${session() ? ' on all your devices' : ' from this device'}. This cannot be undone.</p>`,
+    [['cancel','Cancel'], ['ok','Clear everything','danger']]);
+  if (choice !== 'ok') return;
+  state = { entries: [], colors: {} };
+  if (!session()) forgetSyncBase();          // signed out: leave the cloud copy alone
+  if (save()) toast('All timetable data cleared.');
+  render();
+}
+
+function buildPrint(){
+  $('#print').innerHTML = `<h1>Weekly Lecture Timetable</h1>` + (state.entries.length ?
+    `<table><thead><tr>${DAYS.map(d => `<th>${d}</th>`).join('')}</tr></thead><tbody><tr>${DAYS.map((_, d) =>
+      `<td>${onDay(d).map(e => `<div style="border-color:${colorOf(e)}"><b>${esc(e.name)}</b><br>${range(e)}${
+        e.faculty ? '<br>' + esc(e.faculty) : ''}${e.room ? '<br>' + esc(e.room) : ''}</div>`).join('') || '—'}</td>`).join('')}</tr></tbody></table>`
+    : '<p>No lectures added yet.</p>');
+}
+
+/* ================= Router ================= */
+function parseRoute(){
+  const [page = 'dashboard', a, b] = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
+  const dayNo = s => DAYS.findIndex(d => d.toLowerCase() === s);
+  return { page, a, b, dayNo };
+}
+
+function render(){
+  const { page, a, b, dayNo } = parseRoute();
+  let html = null;
+
+  if (page === 'dashboard' && !a) html = dashboardPage();
+  else if (page === 'weekly' && !a) html = weeklyPage();
+  else if (page === 'daily' && !b && (!a || dayNo(a) >= 0)) html = dailyPage(a ? dayNo(a) : todayIndex());
+  else if (page === 'add' && !b && (!a || dayNo(a) >= 0)) html = formPage(null, -1, a ? dayNo(a) : -1);
+  else if (page === 'edit' && byId(a) && (!b || dayNo(b) >= 0)) html = formPage(byId(a), b ? dayNo(b) : -1, -1);
+  else if (page === 'manage' && !a) html = managePage();
+  else if (page === 'settings' && !a) html = settingsPage();
+
+  $('#view').innerHTML = html ?? notFoundPage();
+  $('#notice').innerHTML = storageProblem ? `<div class="banner">${storageProblem}</div>` : '';
+  const active = page === 'edit' ? 'manage' : page;
+  $('#nav').innerHTML = PAGES.map(([key, label, ic]) =>
+    `<a href="#/${key}" ${key === active ? 'aria-current="page"' : ''}>${icon(ic)}${label}</a>`).join('');
+  const title = PAGES.find(p => p[0] === active);
+  $$('[data-sync]').forEach(el => el.textContent = statusText());
+  document.title = `${html === null ? 'Page not found' : title[1]} · Lecture Timetable`;
+}
+
+/* ================= Events ================= */
+document.addEventListener('click', ev => {
+  const el = ev.target.closest('[data-act]');
+  if (!el) return;
+  const { act, id, day } = el.dataset;
+  if (act === 'view') viewDetails(id, day === undefined ? -1 : Number(day));
+  if (act === 'copy') duplicate(id);
+  if (act === 'delete') remove(id);
+  if (act === 'export') exportBackup();
+  if (act === 'import') $('#file').click();
+  if (act === 'clear') clearAll();
+  if (act === 'print') { buildPrint(); window.print(); }
+  if (act === 'sync') syncNow();
+  if (act === 'signout') signOut();
+  if (act === 'forget') { writeJson(CONFIG_KEY, null); render(); }
+});
+
+document.addEventListener('input', ev => {
+  if (ev.target.id !== 'search') return;
+  searchText = ev.target.value;
+  $('#results').innerHTML = parseRoute().page === 'weekly' ? weeklyResults() : manageResults();
+});
+
+document.addEventListener('change', ev => {
+  const t = ev.target;
+  if (t.id === 'file' && t.files[0]) { importBackup(t.files[0]); t.value = ''; }
+  if (t.dataset.subject !== undefined) {
+    state.colors[t.dataset.subject] = t.value;
+    if (save()) toast('Subject colour updated.');
+  }
+  // "Only this day" pre-selects that day; "Entire schedule" restores all days.
+  if (t.name === 'scope') {
+    const form = t.form, e = byId(form.dataset.id);
+    const days = t.value === 'one' ? [Number(form.dataset.day)] : e.days;
+    $$('[name=days]', form).forEach(box => box.checked = days.includes(Number(box.value)));
+  }
+});
+
+document.addEventListener('submit', ev => {
+  ev.preventDefault();
+  if (ev.target.id === 'form') submitForm(ev.target);
+  if (ev.target.id === 'project') connectProject(ev.target);
+  if (ev.target.id === 'auth') signIn(ev.target, ev.submitter?.value === 'new');
+});
+
+window.addEventListener('hashchange', () => {
+  if (dialog.open) dialog.dispatchEvent(new Event('cancel'));
+  searchText = '';
+  render();
+  window.scrollTo(0, 0);
+});
+window.addEventListener('beforeprint', buildPrint);
+// Keep two open tabs in step.
+window.addEventListener('storage', ev => {
+  if (ev.key !== STORE_KEY && ev.key !== null) return;
+  state = { entries: [], colors: {} };
+  load();
+  if (!['add','edit'].includes(parseRoute().page)) render();
+});
+
+// Refresh "ongoing / completed / today" once a minute, without disturbing typing or dialogs.
+let lastMinute = nowMinutes();
+setInterval(() => {
+  if (nowMinutes() === lastMinute) return;
+  if (dialog.open || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  if (['add','edit'].includes(parseRoute().page)) return;
+  lastMinute = nowMinutes();
+  render();
+}, 5000);
+
+/* ================= Start ================= */
+load();
+// The email confirmation link returns here with its own "#access_token=…" address.
+const fromEmail = /^#(access_token|error)=/.exec(location.hash);
+if (fromEmail) {
+  history.replaceState(null, '', location.pathname + '#/settings');
+  if (fromEmail[1] === 'error') toast('That email link did not work. Try signing in, or create the account again.', true);
+  else toast('Email confirmed. Now sign in.');
+}
+render();
+syncNow();
+window.addEventListener('online', syncNow);
+window.addEventListener('offline', () => setStatus('Offline. Changes will upload when you reconnect.'));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNow(); });
+setInterval(() => { if (!document.hidden) syncNow(); }, 30000);
+// When hosted online, keep a copy of the page so it opens without internet.
+if (location.protocol === 'https:' && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
